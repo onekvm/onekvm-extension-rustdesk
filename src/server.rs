@@ -783,7 +783,7 @@ fn peer_info(video: &VideoInfo) -> PeerInfo {
         }],
         current_display: 0,
         sas_enabled: false,
-        version: "1.4.9".to_owned(),
+        version: crate::protocol::version().to_owned(),
         features: Some(Features {
             privacy_mode: false,
             terminal: false,
@@ -1318,6 +1318,10 @@ mod tests {
             pending_permit,
         ));
 
+        // An older client must still receive the server's pinned version.
+        let client_version = "1.4.9";
+        let expected_server_version = include_str!("../.github/rustdesk-upstream-version").trim();
+        assert_ne!(client_version, expected_server_version);
         let challenge: Message = read_message(&mut client).await.unwrap();
         let Some(message::Union::Hash(hash)) = challenge.union else {
             panic!("server did not send a hash challenge");
@@ -1328,7 +1332,7 @@ mod tests {
                 union: Some(message::Union::LoginRequest(LoginRequest {
                     my_id: "test-client".to_owned(),
                     my_name: "OneKVM test".to_owned(),
-                    version: "1.4.9".to_owned(),
+                    version: client_version.to_owned(),
                     my_platform: "Linux".to_owned(),
                     ..Default::default()
                 })),
@@ -1352,7 +1356,7 @@ mod tests {
                     password: vec![0; 32],
                     my_id: "test-client".to_owned(),
                     my_name: "OneKVM test".to_owned(),
-                    version: "1.4.9".to_owned(),
+                    version: client_version.to_owned(),
                     my_platform: "Linux".to_owned(),
                     ..Default::default()
                 })),
@@ -1373,7 +1377,7 @@ mod tests {
             password: password_hash("onekvm-test", &hash),
             my_id: "test-client".to_owned(),
             my_name: "OneKVM test".to_owned(),
-            version: "1.4.9".to_owned(),
+            version: client_version.to_owned(),
             my_platform: "Linux".to_owned(),
             ..Default::default()
         };
@@ -1393,6 +1397,7 @@ mod tests {
             panic!("server did not send peer info");
         };
         assert_eq!(peer_info.platform, "OneKVM");
+        assert_eq!(peer_info.version, expected_server_version);
         assert!(!peer_info.displays[0].cursor_embedded);
         partial_header_receiver.await.unwrap();
         time::sleep(Duration::from_millis(10)).await;
@@ -1572,7 +1577,7 @@ mod tests {
                     password: password_hash(&password, &hash),
                     my_id: "media-cancellation-probe".to_owned(),
                     my_name: "OneKVM media cancellation probe".to_owned(),
-                    version: "1.4.9".to_owned(),
+                    version: crate::protocol::version().to_owned(),
                     my_platform: "Linux".to_owned(),
                     option: Some(OptionMessage {
                         supported_decoding: Some(SupportedDecoding {

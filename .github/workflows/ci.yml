@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test the release updater
+        run: python3 -m unittest discover -s tests
+      - name: Verify the pinned protocol and package version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/check-rustdesk-version.py --pinned
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$(cat .github/rustdesk-upstream-version)"
+          fi
+      - name: Test protocol compatibility
+        run: cargo test --locked
+
+  build-ipk:
+    needs: compatibility
+    uses: onekvm/onekvm-actions/.github/workflows/build-extension.yml@v0.2-preview
+    with:
+      extension_id: rustdesk
+      recipes: onekvm-extension-rustdesk
+      root_package: onekvm-extension-rustdesk
+      signing_mode: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || 'demo' }}
+    secrets:
+      signing_private_key: ${{ secrets.ONEKVM_SIGNING_PRIVATE_KEY }}
+      signing_passphrase: ${{ secrets.ONEKVM_SIGNING_PASSPHRASE }}
+
+  oe-x86-rustdesk:
+    needs: compatibility
+    uses: onekvm/onekvm-actions/.github/workflows/oe-x86-integration.yml@v0.2-preview
+    with:
+      mode: extension
+      extension_id: rustdesk
+      recipes: onekvm-extension-rustdesk
+      test_command: ../onekvm-extension-rustdesk/tests/oe-x86-rustdesk-test.sh
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [build-ipk, oe-x86-rustdesk]
+    permissions:
+      contents: write
+      actions: read
+    uses: onekvm/onekvm-actions/.github/workflows/publish-extension-release.yml@v0.2-preview
+    with:
+      extension_id: rustdesk
+      target_version: 0.2.0-preview

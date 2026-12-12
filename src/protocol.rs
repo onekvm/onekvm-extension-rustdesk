@@ -2,6 +2,10 @@
 
 use prost::{Enumeration, Message as ProstMessage, Oneof};
 
+pub fn version() -> &'static str {
+    include_str!("../.github/rustdesk-upstream-version").trim()
+}
+
 #[derive(Clone, PartialEq, ProstMessage)]
 pub struct IdPk {
     #[prost(string, tag = "1")]
@@ -696,5 +700,43 @@ pub mod rendezvous_message {
         RequestRelay(RequestRelay),
         #[prost(message, tag = "19")]
         RelayResponse(RelayResponse),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Serialized with protoc against RustDesk 1.5.5, independently of our Prost types.
+    #[test]
+    fn accepts_login_with_unknown_trusted_device_support() {
+        // LoginRequest { version: "1.5.5", trusted_device_v2_supported: true }
+        let message = Message::decode(&b"\x3a\x0a\x5a\x051.5.5\x98\x01\x01"[..]).unwrap();
+        let Some(message::Union::LoginRequest(login)) = message.union else {
+            panic!("expected login request");
+        };
+        assert_eq!(login.version, "1.5.5");
+        assert!(login.union.is_none());
+    }
+
+    #[test]
+    fn encodes_peer_and_relay_version_fields_like_upstream() {
+        let response = Message {
+            union: Some(message::Union::LoginResponse(LoginResponse {
+                union: Some(login_response::Union::PeerInfo(PeerInfo {
+                    version: "1.5.5".into(),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            })),
+        };
+        let relay = RendezvousMessage {
+            union: Some(rendezvous_message::Union::RelayResponse(RelayResponse {
+                version: "1.5.5".into(),
+                ..Default::default()
+            })),
+        };
+        assert_eq!(response.encode_to_vec(), b"\x42\x09\x12\x07\x3a\x051.5.5");
+        assert_eq!(relay.encode_to_vec(), b"\x9a\x01\x07\x3a\x051.5.5");
     }
 }
