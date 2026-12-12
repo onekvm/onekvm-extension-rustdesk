@@ -783,7 +783,7 @@ fn peer_info(video: &VideoInfo) -> PeerInfo {
         }],
         current_display: 0,
         sas_enabled: false,
-        version: "1.4.9".to_owned(),
+        version: crate::protocol::version().to_owned(),
         features: Some(Features {
             privacy_mode: false,
             terminal: false,
@@ -1328,7 +1328,7 @@ mod tests {
                 union: Some(message::Union::LoginRequest(LoginRequest {
                     my_id: "test-client".to_owned(),
                     my_name: "OneKVM test".to_owned(),
-                    version: "1.4.9".to_owned(),
+                    version: crate::protocol::version().to_owned(),
                     my_platform: "Linux".to_owned(),
                     ..Default::default()
                 })),
@@ -1352,7 +1352,7 @@ mod tests {
                     password: vec![0; 32],
                     my_id: "test-client".to_owned(),
                     my_name: "OneKVM test".to_owned(),
-                    version: "1.4.9".to_owned(),
+                    version: crate::protocol::version().to_owned(),
                     my_platform: "Linux".to_owned(),
                     ..Default::default()
                 })),
@@ -1373,7 +1373,7 @@ mod tests {
             password: password_hash("onekvm-test", &hash),
             my_id: "test-client".to_owned(),
             my_name: "OneKVM test".to_owned(),
-            version: "1.4.9".to_owned(),
+            version: crate::protocol::version().to_owned(),
             my_platform: "Linux".to_owned(),
             ..Default::default()
         };
@@ -1393,6 +1393,7 @@ mod tests {
             panic!("server did not send peer info");
         };
         assert_eq!(peer_info.platform, "OneKVM");
+        assert_eq!(peer_info.version, crate::protocol::version());
         assert!(!peer_info.displays[0].cursor_embedded);
         partial_header_receiver.await.unwrap();
         time::sleep(Duration::from_millis(10)).await;
@@ -1572,7 +1573,7 @@ mod tests {
                     password: password_hash(&password, &hash),
                     my_id: "media-cancellation-probe".to_owned(),
                     my_name: "OneKVM media cancellation probe".to_owned(),
-                    version: "1.4.9".to_owned(),
+                    version: crate::protocol::version().to_owned(),
                     my_platform: "Linux".to_owned(),
                     option: Some(OptionMessage {
                         supported_decoding: Some(SupportedDecoding {

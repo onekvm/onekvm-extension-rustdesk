@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check and optionally record the latest RustDesk client release."""
+"""Verify RustDesk's reviewed protobuf definitions before advancing the extension."""
 
 from __future__ import annotations
 
@@ -9,71 +9,100 @@ import os
 import re
 import sys
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILE = ROOT / ".github/rustdesk-upstream-version"
-UPSTREAM_API = "https://api.github.com/repos/rustdesk/rustdesk/releases/latest"
-VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
+RECIPES = ROOT / "oe-recipes/recipes-onekvm/rustdesk"
+RECIPE_PREFIX = "onekvm-extension-rustdesk_"
+VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+# Git blob IDs reviewed against src/protocol.rs. Never refresh these automatically.
+MESSAGE = "libs/base/protos/message.proto"
+RENDEZVOUS = "protos/rendezvous.proto"
+REVIEWED = {
+    MESSAGE: "5f920bc9a0f849eff226bc866dff6d93e69323f2",
+    RENDEZVOUS: "54ec24b5bcbcbbd41a0924e07277aab1acaf389f",
+}
 
 
-def latest_version() -> str:
-    override = os.environ.get("UPSTREAM_VERSION")
-    if override:
-        return override.removeprefix("v")
+def github(path: str) -> dict:
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "onekvm-rustdesk-version-check"}
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    with urlopen(Request(UPSTREAM_API, headers=headers), timeout=30) as response:
-        tag = json.load(response).get("tag_name", "")
-    version = tag.removeprefix("v")
-    if not version:
-        raise RuntimeError("GitHub did not return the latest RustDesk tag")
-    return version
+    request = Request(f"https://api.github.com/repos/rustdesk/{path}", headers=headers)
+    with urlopen(request, timeout=30) as response:
+        return json.load(response)
 
 
-def current_version() -> str:
-    version = VERSION_FILE.read_text().strip()
-    if not VERSION_RE.fullmatch(version):
-        raise RuntimeError(f"unsupported pinned RustDesk version {version!r}")
-    return version
+def verify_protocol(version: str) -> None:
+    # Resolve both files from the same release tree, including its exact submodule.
+    try:
+        tree = github(f"rustdesk/git/trees/{version}?recursive=1")
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        tree = github(f"rustdesk/git/trees/v{version}?recursive=1")
+    if tree["truncated"]:
+        raise RuntimeError("GitHub returned an incomplete RustDesk source tree")
+    entries = {item["path"]: item["sha"] for item in tree["tree"]}
+    common = entries["libs/hbb_common"]
+    actual = {
+        MESSAGE: entries[MESSAGE],
+        RENDEZVOUS: github(f"hbb_common/contents/{RENDEZVOUS}?ref={common}")["sha"],
+    }
+    for path, sha in actual.items():
+        print(f"{path}: {sha}")
+        if sha != REVIEWED[path]:
+            raise RuntimeError(
+                f"{path} changed since protocol review ({REVIEWED[path]} -> {sha}). "
+                "Review src/protocol.rs and compatibility tests before updating REVIEWED."
+            )
 
 
-def set_github_output(name: str, value: str) -> None:
-    output_path = os.environ.get("GITHUB_OUTPUT")
-    if output_path:
-        with open(output_path, "a", encoding="utf-8") as output:
-            output.write(f"{name}={value}\n")
+def check_release(version: str, update: bool) -> None:
+    current = VERSION_FILE.read_text().strip()
+    for value in (current, version):
+        if not VERSION_RE.fullmatch(value):
+            raise RuntimeError(f"unsupported RustDesk version {value!r}")
+    recipes = list(RECIPES.glob(f"{RECIPE_PREFIX}*.bb"))
+    recipe = RECIPES / f"{RECIPE_PREFIX}{current}.bb"
+    if recipes != [recipe] or re.search(r"(?m)^\s*PV\s*[:?+.]?=", recipe.read_text()):
+        raise RuntimeError(f"expected one recipe deriving PV from {recipe.name}")
+    if current != version and not update:
+        raise RuntimeError(f"recorded release is {current}, expected {version}")
+    if tuple(map(int, version.split("."))) < tuple(map(int, current.split("."))):
+        raise RuntimeError(f"refusing to downgrade RustDesk from {current} to {version}")
+
+    verify_protocol(version)
+    if current != version:
+        recipe.rename(RECIPES / f"{RECIPE_PREFIX}{version}.bb")
+        VERSION_FILE.write_text(f"{version}\n")
+    print(f"RustDesk protocol and extension: {version}")
 
 
-def main() -> int:
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--update", action="store_true", help="record the latest release before checking")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--update", action="store_true", help="advance to the latest reviewed release")
+    mode.add_argument("--pinned", action="store_true", help="verify the checked-in release in CI")
     args = parser.parse_args()
-
-    latest = latest_version()
-    if not VERSION_RE.fullmatch(latest):
-        raise RuntimeError(f"unsupported RustDesk version {latest!r}")
-    current = current_version()
-    if current != latest and args.update:
-        VERSION_FILE.write_text(f"{latest}\n")
-        current = current_version()
-
-    print(f"RustDesk release: {latest}")
-    print(f"Recorded upstream release: {current}")
-    set_github_output("version", latest)
-    if current != latest:
-        print(f"ERROR: recorded release is {current}, expected {latest}", file=sys.stderr)
-        return 1
-    print("RustDesk release marker is current.")
-    return 0
+    if args.pinned:
+        version = VERSION_FILE.read_text().strip()
+    else:
+        tag = os.environ.get("UPSTREAM_VERSION") or github("rustdesk/releases/latest")["tag_name"]
+        version = tag.removeprefix("v")
+    check_release(version, args.update)
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with open(output, "a", encoding="utf-8") as stream:
+            stream.write(f"version={version}\n")
 
 
 if __name__ == "__main__":
     try:
-        raise SystemExit(main())
-    except (OSError, RuntimeError, ValueError) as error:
+        main()
+    except (KeyError, OSError, RuntimeError, ValueError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         raise SystemExit(1)
