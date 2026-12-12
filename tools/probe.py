@@ -4,7 +4,9 @@
 import argparse
 import hashlib
 import socket
+import sys
 import time
+from pathlib import Path
 
 
 def varint(value: int) -> bytes:
@@ -107,7 +109,7 @@ def password_hash(password: str, salt: str, challenge: str) -> bytes:
     return hashlib.sha256(first + challenge.encode()).digest()
 
 
-def login_request(password: bytes) -> bytes:
+def login_request(password: bytes, version: str) -> bytes:
     decoding = integer(2, 1) + integer(3, 1)
     option = field(10, decoding)
     request = b"".join(
@@ -116,7 +118,7 @@ def login_request(password: bytes) -> bytes:
             field(4, b"onekvm-probe"),
             field(5, b"OneKVM probe"),
             field(6, option),
-            field(11, b"1.4.9"),
+            field(11, version.encode()),
             field(13, b"Linux"),
         ]
     )
@@ -138,13 +140,22 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("host")
     parser.add_argument("--port", type=int, default=21118)
-    parser.add_argument("--password", required=True)
+    password = parser.add_mutually_exclusive_group(required=True)
+    password.add_argument("--password")
+    password.add_argument("--password-stdin", action="store_true")
+    parser.add_argument("--client-version")
+    parser.add_argument("--expect-version")
     parser.add_argument("--seconds", type=float, default=3.0)
     parser.add_argument("--min-fps", type=float, default=0)
     parser.add_argument("--key", help="send one printable key after login")
     parser.add_argument("--mouse", help="send one absolute mouse position as X,Y")
     parser.add_argument("--relative-mouse", help="send one relative mouse delta as DX,DY")
     args = parser.parse_args()
+    if not args.client_version:
+        marker = Path(__file__).resolve().parents[1] / ".github/rustdesk-upstream-version"
+        args.client_version = marker.read_text().strip()
+    if args.password_stdin:
+        args.password = sys.stdin.readline().rstrip("\r\n")
 
     with socket.create_connection((args.host, args.port), timeout=5) as stream:
         challenge_message = read_packet(stream)
@@ -155,7 +166,7 @@ def main() -> int:
         nonce = only(challenge, 2, b"").decode()
         write_packet(
             stream,
-            login_request(password_hash(args.password, salt, nonce)),
+            login_request(password_hash(args.password, salt, nonce), args.client_version),
         )
         response_message = read_packet(stream)
         response = only(response_message, 8)
@@ -173,6 +184,8 @@ def main() -> int:
         cursor_embedded = bool(only(display, 7, 0)) if display else False
         platform = only(peer, 3, b"").decode(errors="replace")
         version = only(peer, 7, b"").decode(errors="replace")
+        if args.expect_version and version != args.expect_version:
+            raise RuntimeError(f"expected server version {args.expect_version}, got {version}")
         if args.key:
             if len(args.key) != 1 or not args.key.isprintable():
                 raise ValueError("--key must contain one printable character")
