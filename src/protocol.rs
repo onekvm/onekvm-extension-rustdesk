@@ -720,7 +720,7 @@ mod tests {
     }
 
     #[test]
-    fn advertises_version_in_upstream_peer_and_relay_fields() {
+    fn encodes_peer_and_relay_version_fields_like_upstream() {
         let response = Message {
             union: Some(message::Union::LoginResponse(LoginResponse {
                 union: Some(login_response::Union::PeerInfo(PeerInfo {

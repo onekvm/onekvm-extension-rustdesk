@@ -96,10 +96,16 @@ guest "set -eu
 
 stage=direct-ip
 guest -fNT -o ExitOnForwardFailure=yes -L 127.0.0.1:21118:127.0.0.1:21118
-printf '%s\n' "$password" | python3 "$root/tools/probe.py" 127.0.0.1 --password-stdin \
-    --client-version "$version" --expect-version "$version" | tee "$results/probe.log"
+# Exercise both the previous protocol baseline and the pinned client. A server
+# that echoes the client's version must fail the first login check.
+for client_version in 1.4.9 "$version"; do
+    stage="direct-ip-$client_version"
+    log="$results/probe-$client_version.log"
+    printf '%s\n' "$password" | python3 "$root/tools/probe.py" 127.0.0.1 --password-stdin \
+        --client-version "$client_version" --expect-version "$version" | tee "$log"
+    grep -Fq 'codec=H.264 ' "$log"
+done
 unset password
-grep -Fq 'codec=H.264 ' "$results/probe.log"
 
 stage=remove
 guest "set -eu
