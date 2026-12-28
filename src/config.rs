@@ -124,6 +124,16 @@ impl Config {
         })
     }
 
+    // Binding locally does not restrict ID or relay connections.
+    pub fn local_only(&self) -> bool {
+        self.listen_address
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+            && !self.use_official_id_server
+            && self.rendezvous_server.trim().is_empty()
+            && self.relay_server.trim().is_empty()
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         self.listen_address
             .parse::<IpAddr>()
@@ -181,10 +191,15 @@ impl Config {
         {
             return Err("server_key must be a base64-encoded 32-byte public key".to_owned());
         }
-        if self.access_control_enabled && !(6..=64).contains(&self.password.len()) {
-            return Err(
-                "password must contain 6 to 64 bytes when access control is enabled".to_owned(),
-            );
+        if self.service_enabled {
+            if !self.access_control_enabled && !self.local_only() {
+                return Err("remote RustDesk access requires password authentication".to_owned());
+            }
+            if self.access_control_enabled
+                && (!(6..=64).contains(&self.password.len()) || self.password.trim().is_empty())
+            {
+                return Err("set a non-blank RustDesk password of 6 to 64 bytes".to_owned());
+            }
         }
         if !Path::new(&self.media_socket).is_absolute() {
             return Err("media_socket must be absolute".to_owned());
@@ -210,14 +225,72 @@ mod tests {
     use super::{Config, OFFICIAL_RENDEZVOUS_SERVER, OFFICIAL_SERVER_KEY};
 
     #[test]
-    fn defaults_require_a_password() {
-        let error = Config::default().validate().unwrap_err();
-        assert!(error.contains("password"));
+    fn packaged_defaults_are_idle_and_require_a_password_to_start() {
+        let manifest: serde_json::Value =
+            serde_json::from_str(include_str!("../manifest.json.in")).unwrap();
+        let mut defaults = serde_json::Map::new();
+        for (name, field) in manifest["settings_schema"]["properties"]
+            .as_object()
+            .unwrap()
+        {
+            defaults.insert(name.clone(), field["default"].clone());
+        }
+        let packaged: Config = serde_json::from_value(defaults.into()).unwrap();
+        for mut config in [Config::default(), packaged] {
+            assert!(!config.service_enabled);
+            assert!(config.access_control_enabled);
+            config.validate().unwrap();
+            config.service_enabled = true;
+            for password in ["", "short", "      ", &"a".repeat(65)] {
+                config.password = password.into();
+                assert!(config.validate().unwrap_err().contains("password"));
+            }
+            for password in ["test-6", &"a".repeat(64)] {
+                config.password = password.into();
+                config.validate().unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn passwordless_mode_is_limited_to_local_direct_access() {
+        let mut config = Config {
+            service_enabled: true,
+            access_control_enabled: false,
+            ..Config::default()
+        };
+        for address in [
+            "0.0.0.0",
+            "::",
+            "192.0.2.1",
+            "2001:db8::1",
+            "::ffff:192.0.2.1",
+        ] {
+            config.listen_address = address.into();
+            assert!(config.validate().unwrap_err().contains("password"));
+        }
+        for address in ["127.0.0.1", "127.0.1.2", "::1"] {
+            config.listen_address = address.into();
+            config.validate().unwrap();
+        }
+        config.rendezvous_server = "id.example".into();
+        assert!(config.validate().is_err());
+        config.rendezvous_server.clear();
+        config.relay_server = "relay.example".into();
+        assert!(config.validate().is_err());
+        config.relay_server.clear();
+        config.use_official_id_server = true;
+        assert!(config.validate().is_err());
+        config.apply_server_mode();
+        assert!(config.validate().is_err());
+        config.service_enabled = false;
+        config.validate().unwrap();
     }
 
     #[test]
     fn valid_direct_access_config() {
         let config = Config {
+            service_enabled: true,
             password: "onekvm-test".to_owned(),
             ..Config::default()
         };
@@ -227,6 +300,7 @@ mod tests {
     #[test]
     fn official_server_mode_uses_upstream_defaults() {
         let mut config = Config {
+            service_enabled: true,
             use_official_id_server: true,
             rendezvous_server: "custom.example:21116".to_owned(),
             relay_server: "custom.example:21117".to_owned(),

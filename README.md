@@ -36,8 +36,10 @@ onekvm-extension enable rustdesk
 onekvm-extension disable rustdesk
 ```
 
-The RustDesk service is off by default. Enable it in the extension settings
-after selecting an ID server configuration.
+The RustDesk service starts disabled. Set a non-blank password of 6–64 bytes
+before enabling remote access. When upgrading, turn on **Require password**
+and save a password if remote access was previously unprotected. Until then
+the service refuses to start.
 
 ## Server configuration
 
@@ -57,8 +59,8 @@ RustDesk ID is shown as a read-only value after the first service start.
 The optional direct-IP listener defaults to `0.0.0.0:21118`. Direct-IP
 handshakes do not encrypt the session and are intended only for trusted LANs.
 ID and relay connections use RustDesk's signed public-key handshake and
-encrypted framing. Configure a password before exposing either connection
-method to other users.
+encrypted framing. Passwordless access is limited to direct connections
+on a loopback address with no official, custom ID or relay server configured.
 
 ## Identity and media
 

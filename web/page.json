@@ -17,6 +17,12 @@
     {
       "title": "Access control",
       "i18n": {"default": "Access control", "zh": "访问控制", "zh-TW": "存取控制"},
+      "description": "Remote access requires a password of 6–64 bytes. Only local connections without an ID or relay server can use passwordless access.",
+      "description_i18n": {
+        "default": "Remote access requires a password of 6–64 bytes. Only local connections without an ID or relay server can use passwordless access.",
+        "zh": "远程访问需要设置 6–64 字节的密码。仅绑定本机回环地址且未配置 ID 或中继服务器时可关闭密码鉴权。",
+        "zh-TW": "遠端存取需要設定 6–64 位元組的密碼。僅繫結本機迴路位址且未設定 ID 或中繼伺服器時可關閉密碼驗證。"
+      },
       "columns": 1,
       "settings": ["access_control_enabled", "password"]
     },
