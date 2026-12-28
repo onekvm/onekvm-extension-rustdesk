@@ -12,6 +12,7 @@ install:
 	test -x $(BINARY)
 	install -Dm0755 $(BINARY) $(DESTDIR)$(PREFIX)/bin/onekvm-protocol-rustdesk
 	install -Dm0644 web/page.json $(DESTDIR)$(PREFIX)/web/page.json
+	install -Dm0644 web/access.json $(DESTDIR)$(PREFIX)/web/access.json
 	install -Dm0644 web/rustdesk.svg $(DESTDIR)$(PREFIX)/web/rustdesk.svg
 	install -d $(DESTDIR)$(PREFIX)
 	sed -e 's/@ARCH@/$(ARCH)/g' -e 's/@VERSION@/$(VERSION)/g' \

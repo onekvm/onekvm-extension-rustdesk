@@ -362,7 +362,12 @@ pub(crate) async fn serve(
             send_error(&mut writer, "Unsupported session type").await?;
             return Ok(());
         }
-        if !config.access_control_enabled || verify_password(&config.password, &hash, &login) {
+        let authenticated = if config.access_control_enabled {
+            verify_password(&config.password, &hash, &login)
+        } else {
+            !secure && peer.ip().is_loopback() && config.local_only()
+        };
+        if authenticated {
             break login;
         }
 

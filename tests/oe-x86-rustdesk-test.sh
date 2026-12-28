@@ -80,6 +80,9 @@ guest "set -eu
     onekvm-extension validate rustdesk
     onekvm-extension enable rustdesk" 2>&1 | tee "$results/install.log"
 
+stage=web-access
+guest "cat /data/onekvm/apps/rustdesk/$version/web/access.json" | cmp - "$root/web/access.json"
+
 stage=configure
 password=$(openssl rand -hex 16)
 printf '{"settings":{"service_enabled":true,"listen_address":"127.0.0.1","access_control_enabled":true,"password":"%s"}}\n' \

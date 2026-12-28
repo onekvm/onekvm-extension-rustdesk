@@ -1,0 +1,22 @@
+{
+  "address": "listen_address",
+  "remote": ["use_official_id_server", "rendezvous_server", "relay_server"],
+  "authentication": "access_control_enabled",
+  "password": "password",
+  "minimumBytes": 6,
+  "addressNotice": {
+    "default": "Direct IP connections are unencrypted, even with a password. Use them only on a trusted LAN.",
+    "zh": "即使设置了密码，IP 直连也不会加密。请仅在可信局域网内使用。",
+    "zh-TW": "即使設定了密碼，IP 直連也不會加密。請僅在可信任的區域網路內使用。"
+  },
+  "requireAuthentication": {
+    "default": "Turn on Require password for remote RustDesk access.",
+    "zh": "远程使用 RustDesk 时，请启用密码鉴权。",
+    "zh-TW": "遠端使用 RustDesk 時，請開啟「要求密碼」。"
+  },
+  "requirePassword": {
+    "default": "Enter a non-blank RustDesk password of 6–64 bytes.",
+    "zh": "请输入 6–64 字节的 RustDesk 密码，不能全为空白字符。",
+    "zh-TW": "請輸入 6–64 位元組的 RustDesk 密碼，不能全為空白字元。"
+  }
+}
