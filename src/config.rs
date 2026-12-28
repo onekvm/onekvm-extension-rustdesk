@@ -258,6 +258,37 @@ mod tests {
     }
 
     #[test]
+    fn web_access_policy_matches_runtime_settings() {
+        use serde_json::{json, Value};
+        let manifest: Value = serde_json::from_str(include_str!("../manifest.json.in")).unwrap();
+        let policy: Value = serde_json::from_str(include_str!("../web/access.json")).unwrap();
+        let properties = &manifest["settings_schema"]["properties"];
+        assert!(manifest["contributions"]
+            .as_array()
+            .unwrap()
+            .contains(&json!({"point":"web.service-access", "version":1, "id":"access"})));
+        assert_eq!(policy["address"], "listen_address");
+        assert_eq!(policy["authentication"], "access_control_enabled");
+        assert_eq!(policy["password"], "password");
+        assert_eq!(policy["minimumBytes"], 6);
+        assert_eq!(properties["password"]["maxLength"], 64);
+        assert_eq!(manifest["secret_fields"], json!(["/password"]));
+        assert_eq!(
+            policy["remote"],
+            json!([
+                "use_official_id_server",
+                "rendezvous_server",
+                "relay_server"
+            ])
+        );
+        for field in ["addressNotice", "requireAuthentication", "requirePassword"] {
+            for language in ["default", "zh", "zh-TW"] {
+                assert!(!policy[field][language].as_str().unwrap().trim().is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn passwordless_mode_is_limited_to_local_direct_access() {
         let mut config = Config {
             service_enabled: true,

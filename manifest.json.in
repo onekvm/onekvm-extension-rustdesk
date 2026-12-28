@@ -26,6 +26,7 @@
   "permissions": ["network"],
   "capabilities": ["video.encoded", "hid"],
   "video": {"settings": "all", "mode_select": ["h264", "h265"]},
+  "contributions": [{"point": "web.service-access", "id": "access", "version": 1}],
   "services": [{
     "id": "server",
     "i18n": {

@@ -40,8 +40,9 @@ The RustDesk service starts disabled. Set a non-blank password of 6–64 bytes
 before enabling remote access. If remote access was previously unprotected,
 turn on **Require password** and save a password **before upgrading**.
 Otherwise the new service refuses to start and the plugin manager may
-restore the previous version and its access settings. You can also disable
-the plugin before upgrading and configure it before enabling it again.
+restore the previous version and its access settings. If you disabled the
+plugin before upgrading, choose **Enable plugin only** when prompted. Set a
+password on the RustDesk settings page before starting the service.
 
 ## Server configuration
 
@@ -75,6 +76,11 @@ it without a decode/re-encode step. Encoder settings on the extension page
 control frame rate, resource budget, bitrate, QP, and keyframe interval.
 
 ## Development and interoperability testing
+
+The manifest declares the `web.service-access` v1 contribution. Its
+[access settings](web/access.json) tell compatible settings pages which
+fields control remote access. The plugin checks the configuration itself
+at startup and during health checks, including on older web interfaces.
 
 The runtime is a Rust 2021 project and requires Rust 1.75 or newer. Run its
 normal test suite with:
