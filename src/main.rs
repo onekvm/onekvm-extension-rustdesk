@@ -16,7 +16,7 @@ const DEFAULT_CONFIG_PATH: &str = "/run/onekvm/extensions/rustdesk/config.json";
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     match run().await {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(status) => status,
         Err(error) => {
             eprintln!("onekvm-protocol-rustdesk: {error}");
             ExitCode::FAILURE
@@ -24,7 +24,7 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn run() -> Result<(), Box<dyn std::error::Error>> {
+async fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let mut health = false;
     let mut lifecycle = None;
     let mut config_path = env::var_os("ONEKVM_EXTENSION_CONFIG")
@@ -49,23 +49,25 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         if action != "enable" && action != "disable" {
             return Err(format!("unsupported lifecycle action {action:?}").into());
         }
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
 
-    if health {
-        return Ok(());
-    }
-
-    let mut config = Config::load(&config_path)?;
-    config.apply_server_mode();
-    config.validate()?;
-    if !config.service_enabled {
-        return Ok(());
+    let config = match Config::load(&config_path) {
+        Ok(config) => config,
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+            // The extension host suppresses automatic restarts for EX_CONFIG.
+            eprintln!("onekvm-protocol-rustdesk: {error}");
+            return Ok(ExitCode::from(78));
+        }
+        Err(error) => return Err(error.into()),
+    };
+    if health || !config.service_enabled {
+        return Ok(ExitCode::SUCCESS);
     }
 
     let onekvm_identity = onekvm::Identity::load()?;
     let rustdesk_identity = identity::RustDeskIdentity::load()?;
     rustdesk_identity.publish_settings_output()?;
     server::run(config, onekvm_identity, rustdesk_identity).await?;
-    Ok(())
+    Ok(ExitCode::SUCCESS)
 }

@@ -116,12 +116,17 @@ impl Default for Config {
 impl Config {
     pub fn load(path: &Path) -> io::Result<Self> {
         let data = std::fs::read(path)?;
-        serde_json::from_slice(&data).map_err(|error| {
+        let mut config: Self = serde_json::from_slice(&data).map_err(|error| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!("decode {}: {error}", path.display()),
             )
-        })
+        })?;
+        config.apply_server_mode();
+        config
+            .validate()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        Ok(config)
     }
 
     // Binding locally does not restrict ID or relay connections.
@@ -134,7 +139,7 @@ impl Config {
             && self.relay_server.trim().is_empty()
     }
 
-    pub fn validate(&self) -> Result<(), String> {
+    fn validate(&self) -> Result<(), String> {
         self.listen_address
             .parse::<IpAddr>()
             .map_err(|_| "listen_address must be an IPv4 or IPv6 address".to_owned())?;
@@ -210,7 +215,7 @@ impl Config {
         Ok(())
     }
 
-    pub fn apply_server_mode(&mut self) {
+    fn apply_server_mode(&mut self) {
         if self.use_official_id_server {
             self.rendezvous_server = OFFICIAL_RENDEZVOUS_SERVER.to_owned();
             self.relay_server.clear();

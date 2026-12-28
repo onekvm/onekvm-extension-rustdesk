@@ -37,9 +37,11 @@ onekvm-extension disable rustdesk
 ```
 
 The RustDesk service starts disabled. Set a non-blank password of 6–64 bytes
-before enabling remote access. When upgrading, turn on **Require password**
-and save a password if remote access was previously unprotected. Until then
-the service refuses to start.
+before enabling remote access. If remote access was previously unprotected,
+turn on **Require password** and save a password **before upgrading**.
+Otherwise the new service refuses to start and the plugin manager may
+restore the previous version and its access settings. You can also disable
+the plugin before upgrading and configure it before enabling it again.
 
 ## Server configuration
 
