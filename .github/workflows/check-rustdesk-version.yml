@@ -75,6 +75,8 @@ jobs:
           body: |
             This pull request was opened by the daily RustDesk release check.
 
+            The upstream release notes are https://github.com/rustdesk/rustdesk/releases/tag/${{ needs.check.outputs.version }}.
+
             Both upstream Protobuf definitions match the reviewed versions.
             The extension package and its advertised RustDesk version now track the same release.
             Review the upstream release notes and x86 integration results before merging.
