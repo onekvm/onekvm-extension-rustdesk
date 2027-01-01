@@ -1,5 +1,5 @@
 {
-  "manifest_version": 1,
+  "manifest_version": 2,
   "id": "rustdesk",
   "i18n": {
     "default": {
@@ -23,7 +23,8 @@
   "author": "OneKVM",
   "homepage": "https://github.com/onekvm/onekvm-extension-rustdesk",
   "entrypoint": "bin/onekvm-protocol-rustdesk",
-  "permissions": ["network"],
+  "permissions": ["network", "storage-transaction-write"],
+  "settings_output": "runtime",
   "capabilities": ["video.encoded", "hid"],
   "video": {"settings": "all", "mode_select": ["h264", "h265"]},
   "contributions": [{"point": "web.service-access", "id": "access", "version": 1}],

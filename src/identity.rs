@@ -38,7 +38,9 @@ impl RustDeskIdentity {
     }
 
     pub fn load_from(root: &Path) -> io::Result<Self> {
-        fs::create_dir_all(root)?;
+        if !root.is_dir() {
+            crate::userdata::write(|| fs::create_dir_all(root))?;
+        }
         let path = root.join(IDENTITY_FILE);
         match fs::read(&path) {
             Ok(data) => {
@@ -73,18 +75,26 @@ impl RustDeskIdentity {
     }
 
     pub fn publish_settings_output(&self) -> io::Result<()> {
-        let root = env::var_os("ONEKVM_EXTENSION_DATA")
+        if let Some(path) = env::var_os("ONEKVM_EXTENSION_SETTINGS_OUTPUT") {
+            return self.publish_settings_output_at(Path::new(&path));
+        }
+        let root = env::var_os("ONEKVM_EXTENSION_SOCKET")
+            .or_else(|| env::var_os("ONEKVM_EXTENSION_DATA"))
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/data/onekvm/app-data/rustdesk"));
         self.publish_settings_output_to(&root)
     }
 
     fn publish_settings_output_to(&self, root: &Path) -> io::Result<()> {
+        self.publish_settings_output_at(&root.join(SETTINGS_OUTPUT_FILE))
+    }
+
+    fn publish_settings_output_at(&self, path: &Path) -> io::Result<()> {
         let data = serde_json::to_vec_pretty(&serde_json::json!({
             "rustdesk_id": self.id,
         }))
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        write_file(&root.join(SETTINGS_OUTPUT_FILE), &data, 0o640)
+        write_file(path, &data, 0o640)
     }
 
     fn generate() -> Self {
@@ -150,7 +160,7 @@ impl RustDeskIdentity {
         };
         let data = serde_json::to_vec_pretty(&stored)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        write_file(path, &data, 0o600)
+        crate::userdata::write(|| write_file(path, &data, 0o600))
     }
 }
 
